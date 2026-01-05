@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pixel Girls RPG</title>
+    <style>
+        body { background: #0a0a14; color: #fff; font-family: sans-serif; text-align: center; margin: 0; padding: 10px; }
+        .area { background: #1a1a2e; padding: 15px; border-radius: 15px; border: 2px solid #ff0055; margin-bottom: 15px; }
+        .money-box { background: #222; padding: 10px; border-radius: 10px; border: 1px solid #00d4ff; display: inline-block; margin-bottom: 10px; }
+        
+        /* ドット絵をくっきり表示させる魔法のCSS */
+        svg { shape-rendering: crispEdges; }
+
+        .char-card { width: 85px; padding: 8px; border-radius: 10px; background: #222; border: 2px solid #444; display: inline-block; margin: 5px; cursor: pointer; }
+        .char-card.ssr { border-color: #ffcc00; box-shadow: 0 0 10px #ffcc00; }
+        .char-card.selected { border-color: #00ff88; transform: scale(1.05); }
+
+        .btn { background: #ff0055; border: none; color: white; padding: 10px 20px; border-radius: 20px; font-weight: bold; cursor: pointer; }
+        .btn:disabled { background: #555; }
+        .train-btn { background: #00d4ff; color: #000; margin-top: 10px; width: 100%; }
+    </style>
+</head>
+<body>
+
+    <h2 style="color:#ff0055;">👾 PIXEL GIRLS RPG</h2>
+
+    <div class="area" style="border-color: #00d4ff;">
+        <div class="money-box">💰 所持金: <span id="money">1000</span> G</div>
+        <div style="font-size: 12px; color: #00d4ff;">修行でコツコツ稼ごう！</div>
+        <button class="btn train-btn" onclick="earnMoney()">🔥 修行する (+50G)</button>
+    </div>
+    
+    <div class="area">
+        <div id="bossName" style="color:#ff4444; font-weight:bold;">👿 四天王：風の騎士</div>
+        <div id="bossVisual" style="width:60px; height:60px; margin:10px auto;"></div>
+        <div style="font-size:14px;">BOSS ATK: <span id="bossAtk" style="color:#ff4444;">60</span></div>
+        <button class="btn" id="battleBtn" onclick="startBattle()" style="margin-top:10px;" disabled>バトル開始！</button>
+    </div>
+
+    <div class="area" style="border-color: #ffcc00;">
+        <button class="btn" onclick="gacha(1)">1回(100G)</button>
+        <button class="btn" onclick="gacha(10)" style="background:#ffcc00; color:#000;">10連(1000G)</button>
+        <div id="result"></div>
+    </div>
+
+    <h3>💖 仲間の女の子</h3>
+    <div id="party"></div>
+
+<script>
+    let money = 1000;
+    let bossStep = 0;
+    let myGirls = [];
+    let selectedChar = null;
+
+    const bosses = [
+        { name: "風の騎士", atk: 60, color: "#44ff88" },
+        { name: "地の巨兵", atk: 120, color: "#aa6622" },
+        { name: "闇の魔導師", atk: 250, color: "#8800ff" },
+        { name: "終焉の魔王", atk: 500, color: "#f00" }
+    ];
+
+    // ドット絵を描画する関数
+    function getPixelArt(hairColor, eyeColor = "#000", isSSR = false) {
+        const border = isSSR ? "#ffcc00" : "#fff";
+        return `
+            <svg viewBox="0 0 16 16" width="60" height="60">
+                <rect x="4" y="2" width="8" height="8" fill="${hairColor}" />
+                <rect x="3" y="4" width="10" height="6" fill="${hairColor}" />
+                <rect x="5" y="5" width="6" height="6" fill="#ffe0bd" />
+                <rect x="6" y="7" width="1" height="1" fill="${eyeColor}" />
+                <rect x="9" y="7" width="1" height="1" fill="${eyeColor}" />
+                <rect x="6" y="11" width="4" height="4" fill="#555" />
+                <rect x="4" y="12" width="8" height="3" fill="#555" />
+            </svg>
+        `;
+    }
+
+    function earnMoney() {
+        money += 50;
+        updateUI();
+        const btn = document.querySelector('.train-btn');
+        btn.disabled = true;
+        btn.innerText = "休憩中...";
+        setTimeout(() => {
+            btn.disabled = false;
+            btn.innerText = "🔥 修行する (+50G)";
+        }, 1000); // 1秒ごとに修行できる
+    }
+
+    function updateUI() {
+        document.getElementById("money").innerText = money;
+        const b = bosses[Math.min(bossStep, 3)];
+        document.getElementById("bossName").innerText = `👿 四天王：${b.name}`;
+        document.getElementById("bossAtk").innerText = b.atk;
+        document.getElementById("bossVisual").innerHTML = getPixelArt(b.color, "#fff");
+    }
+
+    function gacha(count) {
+        if(money < count * 100) return alert("お金が足りないよ！修行だ！");
+        money -= count * 100;
+        const resDiv = document.getElementById("result");
+        resDiv.innerHTML = "";
+        for(let i=0; i<count; i++) {
+            const char = generateChar();
+            myGirls.push(char);
+            resDiv.appendChild(createCard(char));
+        }
+        updatePartyUI();
+        updateUI();
+    }
+
+    function generateChar() {
+        const rand = Math.random();
+        if(rand < 0.05) { // SSR
+            const types = [
+                { name: "ルナ", color: "#4444ff", eye: "#00d4ff" },
+                { name: "ヒカリ", color: "#ffff44", eye: "#ffaa00" },
+                { name: "カレン", color: "#ff4444", eye: "#ff8888" }
+            ];
+            const t = types[Math.floor(Math.random()*3)];
+            return { name: t.name, rarity: "SSR", atk: 150 + Math.floor(Math.random()*150), color: t.color, eye: t.eye, id: Date.now()+Math.random() };
+        } else {
+            return {
+                name: "モブ子", 
+                rarity: "N", 
+                atk: 20 + Math.floor(Math.random()*80), 
+                color: `hsl(${Math.random()*360}, 50%, 50%)`, 
+                eye: "#000",
+                id: Date.now()+Math.random()
+            };
+        }
+    }
+
+    function createCard(char) {
+        const card = document.createElement("div");
+        card.className = `char-card ${char.rarity.toLowerCase()}`;
+        card.id = "c-" + char.id;
+        card.onclick = () => {
+            selectedChar = char;
+            document.querySelectorAll('.char-card').forEach(el => el.classList.remove('selected'));
+            card.classList.add('selected');
+            document.getElementById("battleBtn").disabled = false;
+        };
+        card.innerHTML = `
+            ${getPixelArt(char.color, char.eye, char.rarity === "SSR")}
+            <div style="font-size:10px; font-weight:bold;">${char.name}</div>
+            <div style="color:#ffaa00; font-size:10px;">ATK: ${char.atk}</div>
+        `;
+        return card;
+    }
+
+    function updatePartyUI() {
+        const p = document.getElementById("party");
+        p.innerHTML = "";
+        myGirls.sort((a,b) => b.atk - a.atk).forEach(c => p.appendChild(createCard(c)));
+    }
+
+    function startBattle() {
+        const boss = bosses[Math.min(bossStep, 3)];
+        if(selectedChar.atk >= boss.atk) {
+            alert(`🎉 ${selectedChar.name}が${boss.name}を倒した！`);
+            money += 1000; bossStep++;
+            if(bossStep >= 4) { alert("🏆 世界を救った！魔王討伐完了！"); bossStep = 0; }
+        } else {
+            alert("💀 負けちゃった... もっと修行するか強い子を呼ぼう。");
+        }
+        updateUI();
+    }
+
+    updateUI();
+</script>
+</body>
+</html>
